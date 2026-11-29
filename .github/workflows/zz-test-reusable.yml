@@ -1,0 +1,12 @@
+name: ZZ Test Reusable Refs
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  test-571:
+    uses: metadatastician/standards/.github/workflows/governance-reusable.yml@571cc734cd69fb846032ec77a662aa8ee4fc32cd
+  test-b8f:
+    uses: metadatastician/standards/.github/workflows/governance-reusable.yml@b8f60511e76c9015d86990317162dce653c92fe1
