@@ -2,22 +2,27 @@
 SPDX-License-Identifier: CC-BY-SA-4.0
 Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 -->
+## Development Setup
+
+```bash
 # Clone the repository
 git clone https://github.com/hyperpolymath/first-post.git
 cd first-post
 
 # Using Guix (recommended for reproducibility)
-guix shell -D -f guix.scm
+guix shell -D -f build/guix.scm
 
 # Or using toolbox/distrobox
 toolbox create first-post-dev
 toolbox enter first-post-dev
 # Install dependencies manually
 
-# Verify setup
-just check   # or: cargo check / mix compile / etc.
-just test    # Run test suite
+# Basic diagnostics (checks for just and git)
+just doctor
 ```
+
+`just test` exits with an error until it is wired to the project's real test
+command (see the `test` recipe in the `Justfile`).
 
 ### Repository Structure
 ```
@@ -49,7 +54,7 @@ first-post/
 ├── MAINTAINERS.md
 ├── README.adoc
 ├── SECURITY.md
-├── guix.scm             # Guix package — primary (Perimeter 1)
+├── build/guix.scm       # Guix package — primary (Perimeter 1)
 └── Justfile             # Task runner (Perimeter 1)
 ```
 
@@ -66,7 +71,7 @@ first-post/
 
 **When reporting**:
 
-Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md) and include:
+Open a bug report in this repository and include:
 
 - Clear, descriptive title
 - Environment details (OS, versions, toolchain)
@@ -77,13 +82,13 @@ Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md) and include:
 ### Suggesting Features
 
 **Before suggesting**:
-1. Check the [roadmap](../docs/status/ROADMAP.adoc) if available
+1. Check the [roadmap](docs/status/ROADMAP.adoc) if available
 2. Search existing issues and discussions
 3. Consider which perimeter the feature belongs to
 
 **When suggesting**:
 
-Use the [feature request template](.github/ISSUE_TEMPLATE/feature_request.md) and include:
+Open a feature request in this repository and include:
 
 - Problem statement (what pain point does this solve?)
 - Proposed solution
@@ -122,6 +127,7 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/):
 [optional body]
 
 [optional footer]
+```
 
 ## Signed commits
 

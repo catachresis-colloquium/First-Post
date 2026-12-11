@@ -38,11 +38,21 @@ A new repository scaffolded from the *Rhodium Standard Repository (RSR)* templat
 a batteries-included starting point that ships with CI/CD, machine-readable project
 metadata, an AI-agent gatekeeper protocol, a formally-typed ABI/FFI seam
 (Idris2 + Zig), container and reproducible-build scaffolding, and governance
-infrastructure — all wired and passing the RSR validators on day one.
+infrastructure. `just validate-rsr` passes on a fresh mint; the full `just validate`
+also wants the AI installation docs, and the clade checks wait until you choose a
+clade.
 
 Replace this section with a description of *your* project once initialised.
 
 == Quick start
+
+Prerequisites: `git`, `bash`, `perl`, GNU `sed`, https://github.com/casey/just[`just`]
+and `file` (`repo-init` uses it to find text files; on Debian/Ubuntu:
+`apt install just file`). Optional: the util-linux `uuidgen` (Debian package
+`uuid-runtime`) so `repo-init` can derive the project UUID; with no `uuidgen` on
+`PATH` the UUID is left `UNASSIGNED`. For a non-interactive mint, set
+`RSR_NON_INTERACTIVE=1` and pass the answers as environment variables
+(`PROJECT_NAME`, `REPO`, `OWNER`, `AUTHOR`, `AUTHOR_EMAIL`, ...).
 
 [source,bash]
 ----
@@ -53,7 +63,7 @@ just repo-init                # interactive bootstrap: fills every {{PLACEHOLDER
 just                     # lists all phases (build, test, validate, audit, ...)
 
 # 3. Check the repo still satisfies the RSR shape:
-just validate            # structure + metadata checks
+just validate-rsr        # structure checks
 ----
 
 `just repo-init` prompts for the project name, owner, author, licence contact, and the

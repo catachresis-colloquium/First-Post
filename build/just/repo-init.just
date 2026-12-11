@@ -14,10 +14,22 @@ repo-init archetype="":
     #!/usr/bin/env bash
     set -euo pipefail
 
-    # Non-interactive support: if RSR_NON_INTERACTIVE is set, dummy-out 'read'.
-    # This prevents blocking on input and seamlessly uses environment variables.
+    # Check the tools the mint needs before anything is written: a missing
+    # `file` or `perl` would otherwise fail half-way through, after the overlay
+    # and some rewrites have already happened.
+    for tool in file perl; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            printf 'Error: repo-init requires %s on PATH.\n' "$tool" >&2
+            exit 1
+        fi
+    done
+
+    # Non-interactive support: if RSR_NON_INTERACTIVE is set, dummy-out the
+    # prompting 'read -rp' calls. This prevents blocking on input and uses
+    # environment variables. Other reads (the 'while read -r' file loops) must
+    # still work, or those loops never terminate.
     if [ -n "${RSR_NON_INTERACTIVE:-}" ]; then
-        read() { return 0; }
+        read() { if [ "${1:-}" = "-rp" ]; then return 0; fi; builtin read "$@"; }
     fi
 
     echo "═══════════════════════════════════════════════════"
@@ -54,10 +66,10 @@ repo-init archetype="":
 
     # --- Required values (pre-filled from defaults if available) ---
     read -rp "Project name (human-readable, e.g. My Project): " PROJECT_NAME
-    [ -z "$PROJECT_NAME" ] && echo "Error: project name required" && exit 1
+    [ -z "${PROJECT_NAME:-}" ] && echo "Error: project name required" && exit 1
 
     read -rp "Repository slug (e.g. my-project): " REPO
-    [ -z "$REPO" ] && echo "Error: repo slug required" && exit 1
+    [ -z "${REPO:-}" ] && echo "Error: repo slug required" && exit 1
 
     read -rp "Owner [${OWNER:-}]: " _OWNER
     OWNER="${_OWNER:-${OWNER:-}}"
@@ -79,6 +91,7 @@ repo-init archetype="":
     AUTHOR_EMAIL_ALT="${_AUTHOR_EMAIL_ALT:-${AUTHOR_EMAIL_ALT:-}}"
 
     read -rp "Project description []: " PROJECT_DESCRIPTION
+    PROJECT_DESCRIPTION="${PROJECT_DESCRIPTION:-}"
 
     read -rp "Forge domain [${FORGE:-github.com}]: " _FORGE
     FORGE="${_FORGE:-${FORGE:-github.com}}"
@@ -96,6 +109,7 @@ repo-init archetype="":
     WEBSITE="${WEBSITE:-https://${FORGE}/${OWNER}/${REPO}}"
 
     read -rp "OpenSSF Best Practices project ID (blank if not yet registered) []: " OPENSSF_BP_ID
+    OPENSSF_BP_ID="${OPENSSF_BP_ID:-}"
 
     # --- Container values (optional — only relevant if container/ exists) ---
     if [ -d "container" ]; then
@@ -159,13 +173,6 @@ repo-init archetype="":
 
     echo ""
     echo "Replacing placeholders..."
-
-    # Apply archetype overlay files (if any) BEFORE substitution, so overlay
-    # files are rendered along with the rest of the tree.
-    if [ -n "$ARCHETYPE" ] && [ -d "archetypes/${ARCHETYPE}/overlay" ]; then
-        cp -a "archetypes/${ARCHETYPE}/overlay/." .
-        echo "  applied overlay: archetypes/${ARCHETYPE}/overlay/"
-    fi
 
     # Brace tokens as variables (hex avoids just interpolation)
     LB=$(printf '\x7b\x7b')
@@ -245,6 +252,30 @@ repo-init archetype="":
         SED_ARGS+=(-e "s|${LB}${tok}${RB}|UNASSIGNED|g")
     done
 
+    # The answers go into sed replacements: escape \, & and the | delimiter so
+    # "Research & Development" or "A | B" is written as typed instead of
+    # reinserting the token or breaking the expression. Checked here, before
+    # the first write. A value spanning lines cannot be substituted safely.
+    for ((i = 1; i < ${#SED_ARGS[@]}; i += 2)); do
+        expression=${SED_ARGS[i]#s|}
+        token=${expression%%|*}
+        value=${expression#*|}
+        value=${value%|g}
+        if [[ "$value" == *$'\n'* ]]; then
+            printf 'Error: %s must fit on one line.\n' "$token" >&2
+            exit 1
+        fi
+        value=$(printf '%s' "$value" | sed 's/[\\&|]/\\&/g')
+        SED_ARGS[i]="s|${token}|${value}|g"
+    done
+
+    # Apply archetype overlay files (if any) BEFORE substitution (but after the checks above), so
+    # overlay files are rendered along with the rest of the tree.
+    if [ -n "$ARCHETYPE" ] && [ -d "archetypes/${ARCHETYPE}/overlay" ]; then
+        cp -a "archetypes/${ARCHETYPE}/overlay/." .
+        echo "  applied overlay: archetypes/${ARCHETYPE}/overlay/"
+    fi
+
     # Optional values with no answer: drop the line that depends on them rather
     # than leaving the token in place. An unfilled token is not a neutral
     # reminder — the OpenSSF line renders a broken badge image and a dead link
@@ -264,12 +295,11 @@ repo-init archetype="":
     fi
 
     # Replace in all text files (skip .git, LICENSE text, and binaries)
-    find . -type f \
-        -not -path './.git/*' \
+    find . -name .git -prune -o -type f \
         -not -name 'MPL-2.0.txt' \
         -not -name '*.png' -not -name '*.jpg' -not -name '*.gif' \
         -not -name '*.woff' -not -name '*.woff2' \
-        | while read -r file; do
+        -print0 | while IFS= read -r -d '' file; do
         if file --brief "$file" | grep -qi 'text\|ascii\|utf'; then
             sed -i "${SED_ARGS[@]}" "$file"
         fi
@@ -333,8 +363,7 @@ repo-init archetype="":
     # any line that names the parent AS a parent is left byte-for-byte alone.
     if [ "$REPO" != "rsr-template-repo" ]; then
         SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: '
-        find . -type f \
-            -not -path './.git/*' \
+        find . -name .git -prune -o -type f \
             -not -path './build/just/repo-init.just' \
             -not -path './docs/decisions/*' \
             -not -path './.machine_readable/descriptiles/CLADE.a2ml' \
@@ -343,7 +372,7 @@ repo-init archetype="":
             -not -name 'TEMPLATE-STANDARDS-AUDIT.adoc' \
             -not -name '*.png' -not -name '*.jpg' -not -name '*.gif' \
             -not -name '*.woff' -not -name '*.woff2' \
-            | while read -r file; do
+            -print0 | while IFS= read -r -d '' file; do
             grep -q 'rsr-template-repo' "$file" 2>/dev/null || continue
             file --brief "$file" | grep -qi 'text\|ascii\|utf' || continue
             # sed -i preserves the mode bit; rewriting via a temp file would not.
@@ -550,7 +579,7 @@ repo-init archetype="":
     # Each legitimately names tokens: the token vocabulary itself, prose
     # explaining that tokens exist, the checker's own pattern, and the e2e
     # test's answer list.
-    PATTERN="${LB}[A-Z_]*${RB}"
+    PATTERN="${LB}[A-Z][A-Z0-9_]*${RB}"
     META='PLACEHOLDER|ANYTHING|TOKEN|UPPER_SNAKE'
     REMAINING=$(grep -rl "$PATTERN" . --include='*.md' --include='*.adoc' --include='*.yml' --include='*.yaml' --include='*.a2ml' --include='*.toml' --include='*.scm' --include='*.ncl' --include='*.nix' --include='*.json' --include='*.sh' 2>/dev/null | grep -v '.git/' | while IFS= read -r f; do
         case "${f#./}" in
@@ -564,7 +593,7 @@ repo-init archetype="":
         # inside a just RECIPE BODY is just's own interpolation delimiter, so
         # writing one here (even in a comment) is a parse error. That is why the
         # recipe computes LB/RB with printf instead of spelling them out.
-        if grep -ohE '[{]{2}[A-Z][A-Z0-9_]*[}]{2}' "$f" | grep -qvE "^[{]{2}(${META})[}]{2}$"; then
+        if grep -ohE '[{]{2}[A-Z][A-Z0-9_]*[}]{2}' "$f" | grep -vE "^[{]{2}(${META})[}]{2}$" >/dev/null; then
             echo "$f"
         fi
     done || true)
